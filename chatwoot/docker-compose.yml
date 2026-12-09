@@ -6,10 +6,19 @@ version: "3.8"
 # Segredos vêm do ambiente de quem faz o deploy (SECRET_KEY_BASE,
 # POSTGRES_PASSWORD, REDIS_PASSWORD, SMTP_USERNAME, SMTP_PASSWORD,
 # BORG_PASSPHRASE). E-mail sai pelo Postal (servidor se-mudando/chatwoot).
+# Backup: dump do Postgres e anexos no BorgBase (primário) e no Curupira.
 #
-# Primeiro deploy: depois que os serviços subirem, rodar uma vez
+# Primeiro deploy: com o banco vazio, rails e sidekiq reiniciam em loop e
+# matam qualquer comando rodado dentro deles. A preparação do banco roda num
+# serviço de execução única, com as mesmas variáveis de ambiente:
+#   docker service create --restart-condition none \
+#     --network chatwoot-semudando_default --env-file <arquivo com o env> \
+#     chatwoot/chatwoot:<versão> bundle exec rails db:chatwoot_prepare
+# Em atualizações de versão (banco já existente), basta:
 #   docker exec <container do rails> bundle exec rails db:chatwoot_prepare
-# Atualizações de versão rodam as migrações do mesmo jeito.
+# Depois do primeiro deploy, apague a chave de onboarding no Redis
+# (Redis::Alfred::CHATWOOT_INSTALLATION_ONBOARDING), senão o primeiro
+# visitante pode criar o administrador.
 
 x-chatwoot-env: &chatwoot-env
   - NODE_ENV=production
@@ -96,7 +105,7 @@ services:
       - POSTGRES_PASSWORD # usado no dump do banco (postgresql_databases do borgmatic)
       - BACKUP_CRON=0 1 * * * # Remove when https://github.com/borgmatic-collective/docker-borgmatic/issues/375 is fixed
     configs:
-      - source: borgmatic-config-chatwoot-semudando-v2
+      - source: borgmatic-config-chatwoot-semudando-v3
         target: /etc/borgmatic.d/config.yaml
 
 volumes:
@@ -107,7 +116,7 @@ volumes:
     external: true
 
 configs:
-  borgmatic-config-chatwoot-semudando-v2:
+  borgmatic-config-chatwoot-semudando-v3:
     external: true
 
 networks:
